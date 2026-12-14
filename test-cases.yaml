@@ -1,0 +1,65 @@
+# Test cases for dev/pytest-cli.sh.
+#
+# - wildlife-dynamics*: live runs against the Wildlife Dynamics test instance. Run them with
+#   ~/.claude/skills/ecoscope-workflow-standards/scripts/with_connection.sh "Wildlife Dynamics" \
+#       ./dev/pytest-cli.sh subject-source-status --case <name> --skip-setup
+
+wildlife-dynamics:
+  name: Wildlife Dynamics (Martial Eagles)
+  description: >-
+    Martial Eagles, November 2026. Only a few tags report a voltage (Movebank tag_voltage, in
+    millivolts); no assignment has a start date in EarthRanger, so Deployed is empty and the
+    timeline lists them under "without a start date" instead of drawing bars.
+  mock_io: false
+  params:
+    workflow_details:
+      name: Subject Source Status
+      description: Martial Eagles, November 2026 (Wildlife Dynamics).
+    time_range:
+      timezone:
+        label: UTC+03:00
+        tzCode: Africa/Nairobi
+        name: Nairobi
+        utc: '+03:00'
+      since: '2026-11-01T00:00:00.000Z'
+      until: '2026-12-01T00:00:00.000Z'
+    er_client_name:
+      data_source:
+        name: Wildlife Dynamics
+    subject_group_var:
+      var: Martial Eagles
+    include_inactive_var:
+      var: true
+    status_table:
+      late_after: 1d
+      silent_after: 3d
+
+wildlife-dynamics-team:
+  name: Wildlife Dynamics (WD-Team)
+  description: >-
+    The WD-Team devices (phones and trackers), most with a start date in EarthRanger, so the
+    deployment timeline has bars. The ER Track phones report a battery level (0-1), shown as
+    Battery (%).
+  mock_io: false
+  params:
+    workflow_details:
+      name: Subject Source Status
+      description: WD-Team devices, November 2026 (Wildlife Dynamics).
+    time_range:
+      timezone:
+        label: UTC+03:00
+        tzCode: Africa/Nairobi
+        name: Nairobi
+        utc: '+03:00'
+      since: '2026-11-01T00:00:00.000Z'
+      until: '2026-12-01T00:00:00.000Z'
+    er_client_name:
+      data_source:
+        name: Wildlife Dynamics
+    subject_group_var:
+      var: WD-Team
+    include_inactive_var:
+      var: false
+    status_table:
+      late_after: 12h
+      silent_after: 2d

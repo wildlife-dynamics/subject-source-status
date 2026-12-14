@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Technical Guide · Subject Source Status</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="../README.md">Subject Source Status</a>
+      <nav>
+        <a href="../README.md">README</a>
+        <a href="technical-guide.html" class="active">Technical Guide</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>Technical Guide</h1>
+    <p class="lede">What each step of <code>spec.yaml</code> does and with which settings, how a source's status, voltage and battery level are worked out, what the deployment timeline holds, and how to recompile and test.</p>
+
+    <h2>Pipeline</h2>
+    <pre><code>subject group → subjects ┐
+subject sources ─────────┤
+sources ─────────────────┼→ latest readings (current sources only) → voltage / battery
+source providers ────────┘                                                    │
+                                                                              ↓
+                                                                   source status table
+                                                                              │
+                ┌─────────────────────────────┬───────────────────────────────┤
+                ↓                             ↓                               ↓
+        source_status.csv      draw table → persist HTML      deployment timeline → persist HTML
+                                              ↓                                       ↓
+                                   Source Status widget           Source Deployments widget
+                                              └───────────→ gather_dashboard ←────────┘</code></pre>
+    <p>There is no grouper: the dashboard has one view. The task defaults skip a step when its input is an empty table or a step it depends on was skipped (<code>any_is_empty_df</code>, <code>any_dependency_skipped</code>). The status table and everything after it are set to <code>never</code> skip, so a group whose sources sent nothing in the time range still gets a table (every row Never reported or No source) and a timeline.</p>
+
+    <h2>Steps</h2>
+    <p>In spec order. <strong>Fixed</strong> settings are set in <code>spec.yaml</code>; anything not listed there is on the run form.</p>
+    <table>
+      <thead><tr><th>#</th><th>Step (id)</th><th>Task</th><th>Fixed settings / notes</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Workflow Details (<code>workflow_details</code>)</td><td><code>set_workflow_details</code></td><td>Form: name, description.</td></tr>
+        <tr><td>2</td><td>Connect to EarthRanger (<code>er_client_name</code>)</td><td><code>set_er_connection</code></td><td>Form: data source.</td></tr>
+        <tr><td>3</td><td>Time Range (<code>time_range</code>)</td><td><code>set_time_range</code></td><td><code>time_format: "%d %b %Y"</code>. Form: since, until, timezone.</td></tr>
+        <tr><td>4</td><td>Get timezone from time range (<code>get_timezone</code>)</td><td><code>get_timezone_from_time_range</code></td><td>The timezone every date in the table and timeline is shown in.</td></tr>
+        <tr><td>5</td><td>Subject Group → <code>subject_group_var</code></td><td><code>set_string_var</code></td><td>Form: Subject Group Name, a drop-down of the data source's subject groups (see <a href="#overrides">form overrides</a>).</td></tr>
+        <tr><td>6</td><td>Subject Group → <code>subjects</code></td><td><code>get_subjects</code></td><td><code>subject_group_name</code> from step 5, <code>tracks: false</code>, <code>max_ids_per_request: 50</code>, <code>raise_on_empty: true</code>. Form (advanced): Include Inactive, default on.</td></tr>
+        <tr><td>7</td><td>Get subject-source assignments (<code>subjectsources</code>)</td><td><code>get_subjectsources</code></td><td>All assignments on the site (no subject or source filter), <code>raise_on_empty: false</code>. Later steps keep the group's.</td></tr>
+        <tr><td>8</td><td>Get sources (<code>sources</code>)</td><td><code>get_sources</code></td><td>All sources, <code>raise_on_empty: false</code>.</td></tr>
+        <tr><td>9</td><td>Get source providers (<code>source_providers</code>)</td><td><code>get_source_providers</code></td><td>Turns a provider key into its display name.</td></tr>
+        <tr><td>10</td><td>Get latest source readings (<code>latest_readings</code>)</td><td><code>get_latest_source_readings</code></td><td><code>page_size: 50</code>, <code>max_pages: 3</code>, <code>power_fields: [mainVoltage, batt, power, voltage, tag_voltage, battery]</code>. See <a href="#readings">latest readings</a>.</td></tr>
+        <tr><td>11</td><td>Read voltage and battery (<code>current_power</code>)</td><td><code>extract_power_readings</code></td><td><code>voltage_fields: [mainVoltage, batt, power, voltage, tag_voltage]</code>, <code>battery_fields: [battery]</code>, <code>millivolt_above: 100</code>, <code>battery_volts_max: 20</code>. See <a href="#power">voltage and battery</a>.</td></tr>
+        <tr><td>12</td><td>Reporting Status → <code>status_table</code></td><td><code>build_source_status_table</code></td><td>Form: amber (<code>late_after</code>, 1d) and red (<code>silent_after</code>, 3d). Columns <code>voltage</code>, <code>battery_percent</code>, <code>subjectsource__id</code>, <code>fixtime</code>. Never skipped. See <a href="#status">status</a>.</td></tr>
+        <tr><td>13</td><td>Persist source status table as csv (<code>persist_status_csv</code>)</td><td><code>persist_df</code></td><td><code>source_status.csv</code>, every column, not sanitised.</td></tr>
+        <tr><td>14</td><td>Draw source status table (<code>status_table_html</code>)</td><td><code>draw_source_status_table</code></td><td>The table with coloured status tags; date headers name the timezone.</td></tr>
+        <tr><td>15</td><td>Persist source status table html (<code>persist_status_html</code>)</td><td><code>persist_text</code></td><td><code>source_status_table.html</code></td></tr>
+        <tr><td>16</td><td>Source status widget (<code>status_widget</code>)</td><td><code>create_table_widget_single_view</code></td><td>Title <em>Source Status</em>.</td></tr>
+        <tr><td>17</td><td>Draw source deployment timeline (<code>deployment_timeline</code>)</td><td><code>draw_source_deployment_timeline</code></td><td>Bars coloured from the status table. See <a href="#timeline">timeline</a>.</td></tr>
+        <tr><td>18</td><td>Persist deployment timeline html (<code>persist_timeline_html</code>)</td><td><code>persist_text</code></td><td><code>source_deployment_timeline.html</code></td></tr>
+        <tr><td>19</td><td>Deployment timeline widget (<code>timeline_widget</code>)</td><td><code>create_plot_widget_single_view</code></td><td>Title <em>Source Deployments</em>.</td></tr>
+        <tr><td>20</td><td>Subject Source Status Dashboard (<code>subject_source_status_dashboard</code>)</td><td><code>gather_dashboard</code></td><td>Widgets: status table, then timeline. <code>layout.json</code> stacks them full width.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="current">Which sources count as current</h2>
+    <p>An assignment (subject source) is <em>current</em> when it has no end, or ends after the time the workflow runs. Its start and end come from the assignment's <code>assigned_range</code> in EarthRanger. A start of year 1 means no start date, and an end of year 9999 means no end. Every current assignment of a group subject gets a row in the table. A subject with no current assignment gets one row with status <strong>No source</strong>.</p>
+
+    <h2 id="readings">Latest readings (step 10)</h2>
+    <p>Reading every fix of every source in the time range would be slow for long ranges, so for each current source the task:</p>
+    <ol>
+      <li>asks EarthRanger how many clean fixes (<code>filter=0</code>) the source has in the time range (a one-row request);</li>
+      <li>reads the last page of 50 fixes, with their observation details;</li>
+      <li>while no fix on the pages read so far has one of the <code>power_fields</code>, reads the page before, up to 3 pages in all.</li>
+    </ol>
+    <p>Fixes outside the assignment's own dates are dropped, so a source that moved between subjects counts only for its current one. Sources are read in parallel, up to 8 at a time. The result has one row per fix: <code>subjectsource__id</code>, <code>subject__id</code>, <code>source__id</code>, <code>fixtime</code> (UTC) and <code>observation_details</code>.</p>
+
+    <h2 id="power">Voltage and battery (step 11)</h2>
+    <p>For each fix, <code>extract_power_readings</code> reads two numbers from <code>observation_details</code>:</p>
+    <ul>
+      <li><strong>Voltage</strong>: the first of <code>mainVoltage</code>, <code>batt</code>, <code>power</code>, <code>voltage</code>, <code>tag_voltage</code> the fix has. Above 100 it is taken as millivolts and divided by 1000.</li>
+      <li><strong>Battery</strong>: <code>battery</code>, read by its size:</li>
+    </ul>
+    <table>
+      <thead><tr><th><code>battery</code> value</th><th>Read as</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>0 – 1</td><td>Charge level, × 100 for %</td><td>0.55 → 55%</td></tr>
+        <tr><td>above 1, up to 20 (<code>battery_volts_max</code>)</td><td>Volts; used as the voltage when the fix has none</td><td>3.7 → 3.7 V</td></tr>
+        <tr><td>above 20, up to 100</td><td>Percentage</td><td>41 → 41%</td></tr>
+        <tr><td>above 100 (<code>millivolt_above</code>)</td><td>Millivolts</td><td>3650 → 3.65 V</td></tr>
+      </tbody>
+    </table>
+    <p class="note">A device that sends a whole-number percentage of 20 or less (e.g. <code>battery: 15</code>) is shown as 15 V. The rule follows from the field holding all four kinds of value across providers; a per-provider rule would need a table of providers.</p>
+
+    <h2 id="status">Status (step 12)</h2>
+    <p>For each current source, <em>last reported</em> is the subject's <code>last_position_date</code> when the subject has one current source. With several current sources it is that source's latest fix from step 10, since the subject's last position doesn't say which source sent it. The minutes from then to now give the status:</p>
+    <table>
+      <thead><tr><th>Status</th><th>When</th><th>Sort order</th></tr></thead>
+      <tbody>
+        <tr><td>Silent</td><td>longer than <code>silent_after</code> (red, default 3d)</td><td>1</td></tr>
+        <tr><td>Late</td><td>longer than <code>late_after</code> (amber, default 1d), up to <code>silent_after</code></td><td>2</td></tr>
+        <tr><td>Never reported</td><td>no last report known</td><td>3</td></tr>
+        <tr><td>No source</td><td>the subject has no current source</td><td>4</td></tr>
+        <tr><td>Reporting</td><td>up to <code>late_after</code></td><td>5</td></tr>
+      </tbody>
+    </table>
+    <p>Red must be longer than amber; otherwise the step fails with "Red must be longer than amber". Rows are sorted by status, then by time since last reported (longest first), then by subject. The two thresholds accept <code>d</code>, <code>h</code> and <code>m</code> (<code>1d 6h 30m</code>, <code>36h</code>, <code>90m</code>).</p>
+    <p>Other columns:</p>
+    <ul>
+      <li><strong>Provider</strong> is the provider's display name from step 9, or its key when providers are unknown.</li>
+      <li><strong>Model</strong> is the source's <code>model_name</code>, left empty when it only names the integration (it starts with <code>generic:</code>, <code>ertrack:</code> or <code>seed:</code>).</li>
+      <li><strong>Deployed</strong> is the assignment's start.</li>
+      <li><strong>Current Voltage</strong> and <strong>Battery (%)</strong> are each the latest non-empty value from step 11, with the time of that fix. Voltages are rounded to 2 decimals and battery levels to whole percents.</li>
+      <li><strong>Dates</strong> are text such as <code>1 Dec 2026, 11:42</code> in the report's timezone.</li>
+      <li><strong>Durations</strong> are text such as <code>1d 5h 30m</code>. Their minutes are kept in <code>Minutes Since Last Reported</code>, <code>Minutes Since Deployed</code>, <code>Minutes Since Voltage Reading</code> and <code>Minutes Since Battery Reading</code>, which the HTML table sorts by and the CSV keeps.</li>
+    </ul>
+    <figure>
+      <img src="assets/source-status-table.png" alt="Source Status table with Silent, Late, Never reported and Reporting rows" />
+      <figcaption>The first columns of the Source Status table (synthetic data), most urgent first. Jabari's source never reported, so it has no last report.</figcaption>
+    </figure>
+
+    <h2 id="timeline">Deployment timeline (step 17)</h2>
+    <p><code>draw_source_deployment_timeline</code> returns one self-contained HTML page, with no CDN, so it opens offline. The page has:</p>
+    <ul>
+      <li>one lane per group subject that has an assignment, with one bar per assignment, from its start to its end, or to now while the source is on;</li>
+      <li>current bars coloured from the status table (Reporting, Late, Silent, or a dashed outline for Never reported), and ended bars grey;</li>
+      <li>assignments with no start date listed under the lanes instead, as they can't be placed in time.</li>
+    </ul>
+    <figure>
+      <img src="assets/source-deployment-timeline.png" alt="Deployment timeline with lanes per subject and bars per source" />
+      <figcaption>The deployment timeline (synthetic data): ended sources in grey, current ones in their status colour, Never reported as a dashed outline.</figcaption>
+    </figure>
+    <p><strong>Data format.</strong> The data is injected into the page as JSON in the <code>/*__DATA__*/null</code> marker, stored by column so that large groups stay small:</p>
+    <ul>
+      <li><code>text</code>: every distinct string (source, status, provider, model, report times) once. The other columns hold an index into it, or −1 for none.</li>
+      <li><code>subjects</code>: the lane names in order. <code>count</code>: the number of bars per lane. The bar columns list each lane's bars one after the other, by start.</li>
+      <li><code>start</code> and <code>end</code>: whole seconds after <code>base</code>. <code>current</code>: 1 while the source is on.</li>
+      <li><code>status</code>, <code>provider</code>, <code>model</code>, <code>last</code>, <code>since</code>: taken from the status table for current bars. <code>status</code> is "Ended" for the others.</li>
+      <li><code>undated</code>: the same columns for assignments without a start date.</li>
+    </ul>
+    <p>The page formats dates in the report's timezone itself. It draws only the lanes on screen (plus 8 above and below), so 10,000 deployments come to about 560 KB and still scroll smoothly.</p>
+    <p><strong>Download CSV.</strong> The button builds the file in the browser from the deployments shown (after a search, only the matches), plus the undated ones. Columns: Subject, Source, Provider, Model, Deployed, Ended, Duration, On Now, Status, Last Report, Time Since Last Report. The file starts with a UTF-8 BOM so Excel reads names correctly. Text starting with <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, a tab or a carriage return gets a leading <code>'</code>, so a spreadsheet doesn't run it as a formula. The file name is <code>source-deployments-YYYY-MM-DD.csv</code>, with <code>-search</code> added when it is filtered.</p>
+
+    <h2 id="overrides">Run form overrides (<code>rjsf-overrides</code>)</h2>
+    <p>One override: <code>Subject Group.properties.subject_group_var.properties.var</code> becomes <em>Subject Group Name</em>, a drop-down filled by <code>EarthRangerEnumResolver</code> (<code>type: subject_group_name</code>, depending on the chosen data source). The path must match the task group's title, <em>Subject Group</em>; a mismatched title is ignored without warning. The two status thresholds take their titles and descriptions from the task (<code>DHM</code> fields), so they need no override.</p>
+
+    <h2>Task packages</h2>
+    <table>
+      <thead><tr><th>Package</th><th>Version</th><th>Tasks used</th></tr></thead>
+      <tbody>
+        <tr><td><code>ecoscope-platform</code></td><td>==2.43.2</td><td><code>set_workflow_details</code>, <code>set_er_connection</code>, <code>set_time_range</code>, <code>get_timezone_from_time_range</code>, <code>set_string_var</code>, <code>get_subjects</code>, <code>get_subjectsources</code>, <code>get_sources</code>, <code>get_source_providers</code>, <code>persist_df</code>, <code>persist_text</code>, the widget tasks, <code>gather_dashboard</code></td></tr>
+        <tr><td><code>ecoscope-workflows-ext-custom</code></td><td>0.3.3.*</td><td><code>get_latest_source_readings</code>, <code>extract_power_readings</code>, <code>build_source_status_table</code>, <code>draw_source_status_table</code>, <code>draw_source_deployment_timeline</code></td></tr>
+      </tbody>
+    </table>
+
+    <h2>Metadata, thumbnail and layout</h2>
+    <p>The <code>metadata</code> block in <code>spec.yaml</code> (name, description, maintainer, licence, keywords) is what the template catalogue shows. The thumbnail is <code>resources/thumbnail.png</code> (2560×1440, well under the 5 MB limit). It uses <strong>synthetic data</strong>: nine made-up subjects with twelve sources, from three made-up providers. They run through the real <code>build_source_status_table</code> and <code>draw_source_deployment_timeline</code>, and the page is screenshotted in headless Chrome with taller lanes. The screenshots on this page come from the same data. Don't replace them with real subjects' data.</p>
+    <p><code>layout.json</code> places the two dashboard widgets: the Source Status table (widget 0) full width at the top, and the Source Deployments timeline (widget 1) full width below it, a little taller.</p>
+
+    <h2>Recompiling</h2>
+    <p><code>spec.yaml</code> is the source. <code>ecoscope-workflows-subject-source-status-workflow/</code> is generated from it by wt-compiler; the package name comes from the spec's <code>id</code>.</p>
+    <pre><code>./dev/recompile.sh --update   # keeps the lock file
+./dev/recompile.sh --install  # a new lock file, and the packages installed</code></pre>
+    <p class="note">Both use <code>--clobber</code>, which deletes the generated folder <em>including its <code>.pixi</code> environment</em>. Run <code>pixi install</code> in the generated folder before running anything from it again.</p>
+
+    <h2>Testing</h2>
+    <p>Each case in <code>test-cases.yaml</code> runs the workflow with its settings. The cases are live runs against the Wildlife Dynamics test instance, so they need that connection's settings in the environment:</p>
+    <pre><code>./dev/pytest-cli.sh subject-source-status --case wildlife-dynamics --skip-setup
+./dev/pytest-cli.sh subject-source-status --case wildlife-dynamics-team --skip-setup</code></pre>
+    <p>Outputs land in <code>/tmp/workflow-test-results/subject-source-status/&lt;case&gt;/</code>. The CLI exits 0 even when a run fails; <code>pytest-cli.sh</code> reads <code>result.json</code> and reports the error.</p>
+  </main>
+
+  <footer class="site-footer">
+    <p>Subject Source Status &middot; Wildlife Dynamics</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,262 @@
+id: subject_source_status
+metadata:
+  name: Subject Source Status
+  description: >-
+    The status of every tracking device (source) on a subject group's subjects: when it last
+    reported, how long it has been deployed, its latest voltage and battery level and whether it is reporting, late
+    or silent, with a timeline of which source was on which subject and when.
+  maintainers:
+    - name: Tevin Temu
+      email: tevin@wildlifedynamics.com
+      role: owner
+  license: BSD-3-Clause
+  readme: README.md
+  keywords: [sources, devices, collars, voltage, battery, telemetry, deployment, earthranger, dashboard]
+
+requirements:
+  - name: ecoscope-platform
+    version: ==2.43.2
+    channel: https://repo.prefix.dev/ecoscope-workflows/
+
+  - name: ecoscope-workflows-ext-custom
+    version: "0.3.3.*"
+    channel: https://repo.prefix.dev/ecoscope-workflows-custom/
+
+  - name: pydeck
+    version: 0.9.2
+    channel: conda-forge
+
+rjsf-overrides:
+  properties:
+    # Subject Group: a drop-down of the chosen EarthRanger site's subject group names
+    Subject Group.properties.subject_group_var.properties.var:
+      title: Subject Group Name
+      type: string
+      description: >-
+        The subjects whose sources to check, picked from the chosen data source's subject
+        groups. Each subject gets a row per source on it now.
+      ecoscope:transform:
+      - transformer: EarthRangerEnumResolver
+        transformer_kws:
+          type: subject_group_name
+          depends_on: properties.er_client_name.properties.data_source.properties.name
+
+task-instance-defaults:
+  skipif:
+    conditions:
+      - any_is_empty_df
+      - any_dependency_skipped
+
+workflow:
+  - name: Workflow Details
+    id: workflow_details
+    task: set_workflow_details
+
+  - name: Connect to EarthRanger
+    id: er_client_name
+    task: set_er_connection
+
+  - name: Time Range
+    id: time_range
+    task: set_time_range
+    partial:
+      time_format: "%d %b %Y"
+
+  - name: Get timezone from time range
+    id: get_timezone
+    task: get_timezone_from_time_range
+    partial:
+      time_range: ${{ workflow.time_range.return }}
+
+  - title: Subject Group
+    type: task-group
+    description: Choose the subject group whose sources to check.
+    tasks:
+      - name: null
+        id: subject_group_var
+        task: set_string_var
+
+      - name: null
+        id: subjects
+        task: get_subjects
+        partial:
+          client: ${{ workflow.er_client_name.return }}
+          subject_group_name: ${{ workflow.subject_group_var.return }}
+          #include_inactive: false
+          bbox: null
+          subject_group_id: null
+          name: null
+          updated_since: null
+          updated_until: null
+          tracks: false
+          ids: null
+          max_ids_per_request: 50
+          raise_on_empty: true
+
+  - name: Get subject-source assignments
+    id: subjectsources
+    task: get_subjectsources
+    partial:
+      client: ${{ workflow.er_client_name.return }}
+      subject_ids: null
+      source_ids: null
+      raise_on_empty: false
+
+  - name: Get sources
+    id: sources
+    task: get_sources
+    partial:
+      client: ${{ workflow.er_client_name.return }}
+      manufacturer_id: null
+      provider_key: null
+      provider: null
+      ids: null
+      raise_on_empty: false
+
+  - name: Get source providers
+    id: source_providers
+    task: get_source_providers
+    partial:
+      client: ${{ workflow.er_client_name.return }}
+
+  - name: Get latest source readings
+    id: latest_readings
+    task: get_latest_source_readings
+    partial:
+      client: ${{ workflow.er_client_name.return }}
+      subjects: ${{ workflow.subjects.return }}
+      subjectsources: ${{ workflow.subjectsources.return }}
+      time_range: ${{ workflow.time_range.return }}
+      page_size: 50
+      max_pages: 3
+      power_fields: ["mainVoltage", "batt", "power", "voltage", "tag_voltage", "battery"]
+      as_of: null
+
+  - name: Read voltage and battery
+    id: current_power
+    task: extract_power_readings
+    partial:
+      df: ${{ workflow.latest_readings.return }}
+      details_column: observation_details
+      voltage_fields: ["mainVoltage", "batt", "power", "voltage", "tag_voltage"]
+      battery_fields: ["battery"]
+      voltage_column: voltage
+      battery_percent_column: battery_percent
+      millivolt_above: 100
+      battery_volts_max: 20
+
+  - title: Reporting Status
+    type: task-group
+    description: >-
+      How long a source may go without reporting before it turns amber (Late), then red (Silent).
+      Set them from the sources' fix interval: a collar that reports hourly is late sooner than
+      one that reports twice a day.
+    tasks:
+      - name: null
+        id: status_table
+        task: build_source_status_table
+        skipif:
+          conditions:
+            - never
+        partial:
+          subjects: ${{ workflow.subjects.return }}
+          subjectsources: ${{ workflow.subjectsources.return }}
+          sources: ${{ workflow.sources.return }}
+          source_providers: ${{ workflow.source_providers.return }}
+          readings: ${{ workflow.current_power.return }}
+          timezone: ${{ workflow.get_timezone.return }}
+          voltage_column: voltage
+          battery_column: battery_percent
+          subjectsource_column: subjectsource__id
+          time_column: fixtime
+          as_of: null
+
+  - name: Persist source status table as csv
+    id: persist_status_csv
+    task: persist_df
+    skipif:
+      conditions:
+        - never
+    partial:
+      df: ${{ workflow.status_table.return }}
+      filetype: csv
+      root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
+      filename: source_status
+      columns: null
+      sanitize: false
+
+  - name: Draw source status table
+    id: status_table_html
+    task: draw_source_status_table
+    skipif:
+      conditions:
+        - never
+    partial:
+      df: ${{ workflow.status_table.return }}
+      timezone: ${{ workflow.get_timezone.return }}
+
+  - name: Persist source status table html
+    id: persist_status_html
+    task: persist_text
+    skipif:
+      conditions:
+        - never
+    partial:
+      text: ${{ workflow.status_table_html.return }}
+      root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
+      filename: source_status_table.html
+
+  - name: Source status widget
+    id: status_widget
+    task: create_table_widget_single_view
+    skipif:
+      conditions:
+        - never
+    partial:
+      title: Source Status
+      data: ${{ workflow.persist_status_html.return }}
+
+  - name: Draw source deployment timeline
+    id: deployment_timeline
+    task: draw_source_deployment_timeline
+    skipif:
+      conditions:
+        - never
+    partial:
+      subjects: ${{ workflow.subjects.return }}
+      subjectsources: ${{ workflow.subjectsources.return }}
+      sources: ${{ workflow.sources.return }}
+      status_table: ${{ workflow.status_table.return }}
+      timezone: ${{ workflow.get_timezone.return }}
+      as_of: null
+
+  - name: Persist deployment timeline html
+    id: persist_timeline_html
+    task: persist_text
+    skipif:
+      conditions:
+        - never
+    partial:
+      text: ${{ workflow.deployment_timeline.return }}
+      root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
+      filename: source_deployment_timeline.html
+
+  - name: Deployment timeline widget
+    id: timeline_widget
+    task: create_plot_widget_single_view
+    skipif:
+      conditions:
+        - never
+    partial:
+      title: Source Deployments
+      data: ${{ workflow.persist_timeline_html.return }}
+
+  - name: Subject Source Status Dashboard
+    id: subject_source_status_dashboard
+    task: gather_dashboard
+    partial:
+      details: ${{ workflow.workflow_details.return }}
+      widgets:
+        - ${{ workflow.status_widget.return }}
+        - ${{ workflow.timeline_widget.return }}
+      time_range: ${{ workflow.time_range.return }}
