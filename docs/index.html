@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subject Source Status Workflow</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html">Subject Source Status</a>
+      <nav>
+        <a href="index.html" class="active">Overview</a>
+        <a href="technical-guide.html">Technical Guide</a>
+        <a href="https://github.com/wildlife-dynamics/subject-source-status">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>Subject Source Status Workflow</h1>
+    <p class="lede">Checks the tracking devices (sources) on a subject group's subjects: which are reporting, which have gone quiet, how long each has been deployed and its latest voltage and battery level, with a timeline of which source was on which subject and when.</p>
+
+    <figure>
+      <img src="assets/source-deployment-timeline.png" alt="Deployment timeline: one lane per subject, current sources coloured Reporting, Late, Silent or Never reported, ended ones grey" />
+      <figcaption>The deployment timeline, from synthetic data (made-up subjects and sources).</figcaption>
+    </figure>
+
+    <div class="card-grid">
+      <a class="card" href="technical-guide.html">
+        <h3>Technical Guide</h3>
+        <p>How it works: every step and its settings, how status, voltage and battery are worked out, the timeline's data and CSV, and how to recompile and test.</p>
+      </a>
+      <a class="card" href="https://github.com/wildlife-dynamics/subject-source-status#readme">
+        <h3>README</h3>
+        <p>The form field by field, what each table column means, and how to read the timeline.</p>
+      </a>
+    </div>
+
+    <h2>What it produces</h2>
+    <ul>
+      <li>A <strong>Source Status table</strong>: one row per source on the group's subjects now, with its provider, model and ID, when it last reported, how long it has been deployed, its latest voltage and battery level, and a status. <strong>Reporting</strong>, <strong>Late</strong> (amber) and <strong>Silent</strong> (red) follow two times you set in the form; <strong>Never reported</strong> and <strong>No source</strong> mark sources with no report and subjects with no source. The most urgent rows come first.</li>
+      <li>A <strong>Source Deployments timeline</strong>: a lane per subject and a bar for each source it has worn, coloured by the current source's status. It scrolls and zooms through time, filters by subject or source, and downloads the deployments shown as a CSV file. It stays smooth for groups with thousands of deployments.</li>
+      <li>The files <code>source_status.csv</code>, <code>source_status_table.html</code> and <code>source_deployment_timeline.html</code>.</li>
+    </ul>
+
+    <figure>
+      <img src="assets/source-status-table.png" alt="Source Status table with Silent, Late, Never reported and Reporting rows" />
+      <figcaption>The first columns of the Source Status table (synthetic data).</figcaption>
+    </figure>
+
+    <h2>Requirements</h2>
+    <ul>
+      <li>An <strong>EarthRanger connection</strong> set up in Ecoscope, with an account that can see the subject group, its subjects' sources and their observations.</li>
+      <li>A <strong>subject group</strong> whose subjects have sources assigned in EarthRanger (Admin → Observations → Subject sources). Set each assignment's start date there to see it on the timeline.</li>
+    </ul>
+
+    <h2>Get started</h2>
+    <p>For a first run, set the workflow name, data source, time range and subject group; everything else has defaults. Set the amber and red times from your sources' fix interval: a collar that reports every hour is late much sooner than one that reports twice a day. The <a href="https://github.com/wildlife-dynamics/subject-source-status#readme">README</a> describes each field.</p>
+  </main>
+
+  <footer class="site-footer">
+    <p>Subject Source Status &middot; Wildlife Dynamics &middot; pictures use synthetic data</p>
+  </footer>
+</body>
+</html>

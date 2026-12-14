@@ -9,10 +9,11 @@
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="brand" href="../README.md">Subject Source Status</a>
+      <a class="brand" href="index.html">Subject Source Status</a>
       <nav>
-        <a href="../README.md">README</a>
+        <a href="index.html">Overview</a>
         <a href="technical-guide.html" class="active">Technical Guide</a>
+        <a href="https://github.com/wildlife-dynamics/subject-source-status">GitHub</a>
       </nav>
     </div>
   </header>
@@ -150,8 +151,8 @@ source providers ────────┘                                    
     <table>
       <thead><tr><th>Package</th><th>Version</th><th>Tasks used</th></tr></thead>
       <tbody>
-        <tr><td><code>ecoscope-platform</code></td><td>==2.43.2</td><td><code>set_workflow_details</code>, <code>set_er_connection</code>, <code>set_time_range</code>, <code>get_timezone_from_time_range</code>, <code>set_string_var</code>, <code>get_subjects</code>, <code>get_subjectsources</code>, <code>get_sources</code>, <code>get_source_providers</code>, <code>persist_df</code>, <code>persist_text</code>, the widget tasks, <code>gather_dashboard</code></td></tr>
-        <tr><td><code>ecoscope-workflows-ext-custom</code></td><td>0.3.3.*</td><td><code>get_latest_source_readings</code>, <code>extract_power_readings</code>, <code>build_source_status_table</code>, <code>draw_source_status_table</code>, <code>draw_source_deployment_timeline</code></td></tr>
+        <tr><td><code>ecoscope-platform</code></td><td>==2.43.2</td><td><code>set_workflow_details</code>, <code>set_er_connection</code>, <code>set_time_range</code>, <code>get_timezone_from_time_range</code>, <code>set_string_var</code>, <code>persist_df</code>, <code>persist_text</code>, <code>create_table_widget_single_view</code>, <code>create_plot_widget_single_view</code>, <code>gather_dashboard</code></td></tr>
+        <tr><td><code>ecoscope-workflows-ext-custom</code></td><td>0.3.3.*</td><td><code>get_subjects</code>, <code>get_subjectsources</code>, <code>get_sources</code>, <code>get_source_providers</code>, <code>get_latest_source_readings</code>, <code>extract_power_readings</code>, <code>build_source_status_table</code>, <code>draw_source_status_table</code>, <code>draw_source_deployment_timeline</code></td></tr>
       </tbody>
     </table>
 
@@ -166,10 +167,28 @@ source providers ────────┘                                    
     <p class="note">Both use <code>--clobber</code>, which deletes the generated folder <em>including its <code>.pixi</code> environment</em>. Run <code>pixi install</code> in the generated folder before running anything from it again.</p>
 
     <h2>Testing</h2>
-    <p>Each case in <code>test-cases.yaml</code> runs the workflow with its settings. The cases are live runs against the Wildlife Dynamics test instance, so they need that connection's settings in the environment:</p>
-    <pre><code>./dev/pytest-cli.sh subject-source-status --case wildlife-dynamics --skip-setup
-./dev/pytest-cli.sh subject-source-status --case wildlife-dynamics-team --skip-setup</code></pre>
+    <p>Each case in <code>test-cases.yaml</code> runs the workflow with its settings:</p>
+    <table>
+      <thead><tr><th>Case</th><th>Data</th></tr></thead>
+      <tbody>
+        <tr><td><code>mock-io</code></td><td>Synthetic: four subjects with one source each, from ext-custom's <code>*.example-return.parquet</code> files. No connection needed. This is the case CI runs.</td></tr>
+        <tr><td><code>wildlife-dynamics</code></td><td>Live, Wildlife Dynamics test instance, Martial Eagles, November 2026. No assignment has a start date, so the timeline lists them all as undated.</td></tr>
+        <tr><td><code>wildlife-dynamics-team</code></td><td>Live, Wildlife Dynamics, WD-Team devices: dated assignments (timeline bars) and ER Track battery levels.</td></tr>
+      </tbody>
+    </table>
+    <pre><code>./dev/pytest-cli.sh subject-source-status --case mock-io
+./dev/pytest-cli.sh subject-source-status --case wildlife-dynamics --skip-setup   # needs the connection's settings in the environment</code></pre>
     <p>Outputs land in <code>/tmp/workflow-test-results/subject-source-status/&lt;case&gt;/</code>. The CLI exits 0 even when a run fails; <code>pytest-cli.sh</code> reads <code>result.json</code> and reports the error.</p>
+
+    <h2>Continuous integration</h2>
+    <p><code>.github/workflows/test.yml</code> runs on pull requests and on pushes to <code>main</code>:</p>
+    <ul>
+      <li><strong>Recompile</strong>: runs <code>./dev/recompile.sh --update</code> and fails if the generated package differs from the committed one (its <code>pixi.lock</code>, <code>README.md</code>, <code>VERSION.yaml</code> and <code>graph.png</code> aside). Commit the compiler's output as it is: <code>.pre-commit-config.yaml</code> excludes the generated folder so the hooks don't change it.</li>
+      <li><strong>Validate</strong>: no wildcard or local-file requirements in <code>spec.yaml</code>, at least one case in <code>test-cases.yaml</code>, and <code>VERSION.yaml</code> above <code>main</code>'s on pull requests.</li>
+      <li><strong>Test</strong>: the <code>mock-io</code> case on Linux, macOS and Windows.</li>
+    </ul>
+    <p class="note">CI uses pixi 0.80. A lock file written by a newer pixi fails there with "lock file not up-to-date". Before pushing a changed lock, check it with <code>pixi exec --spec "pixi==0.80.0" -- pixi lock --check --manifest-path &lt;pixi.toml&gt;</code>; the same command rewrites the lock in the 0.80 notation.</p>
+    <p><code>.github/workflows/tag.yml</code> tags and releases <code>vMAJ.MIN.PATCH</code> from <code>VERSION.yaml</code> when a pull request into an <code>ecoscope-web</code> or <code>patch-*</code> branch is merged. GitHub Pages serves <code>docs/</code> from <code>main</code>.</p>
   </main>
 
   <footer class="site-footer">

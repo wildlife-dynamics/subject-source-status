@@ -1,8 +1,39 @@
 # Test cases for dev/pytest-cli.sh.
 #
+# - mock-io: synthetic subjects, sources and readings from ecoscope-workflows-ext-custom's
+#   example-return files; no EarthRanger connection needed. This is the case CI runs.
 # - wildlife-dynamics*: live runs against the Wildlife Dynamics test instance. Run them with
 #   ~/.claude/skills/ecoscope-workflow-standards/scripts/with_connection.sh "Wildlife Dynamics" \
 #       ./dev/pytest-cli.sh subject-source-status --case <name> --skip-setup
+
+mock-io:
+  name: Mock IO (synthetic data)
+  description: >-
+    Four synthetic subjects with one source each, from the ext-custom example-return files.
+    Runs without an EarthRanger connection.
+  mock_io: true
+  params:
+    workflow_details:
+      name: Subject Source Status
+      description: Synthetic subjects and sources (mock IO).
+    time_range:
+      timezone:
+        label: UTC+03:00
+        tzCode: Africa/Nairobi
+        name: Nairobi
+        utc: '+03:00'
+      since: '2026-11-01T00:00:00.000Z'
+      until: '2026-12-01T00:00:00.000Z'
+    er_client_name:
+      data_source:
+        name: Mock EarthRanger
+    subject_group_var:
+      var: Mock Group
+    subjects:
+      include_inactive: true
+    status_table:
+      late_after: 1d
+      silent_after: 3d
 
 wildlife-dynamics:
   name: Wildlife Dynamics (Martial Eagles)
@@ -28,8 +59,8 @@ wildlife-dynamics:
         name: Wildlife Dynamics
     subject_group_var:
       var: Martial Eagles
-    include_inactive_var:
-      var: true
+    subjects:
+      include_inactive: true
     status_table:
       late_after: 1d
       silent_after: 3d
@@ -58,8 +89,8 @@ wildlife-dynamics-team:
         name: Wildlife Dynamics
     subject_group_var:
       var: WD-Team
-    include_inactive_var:
-      var: false
+    subjects:
+      include_inactive: false
     status_table:
       late_after: 12h
       silent_after: 2d

@@ -95,9 +95,7 @@ run_cmd() {
         eval "$@"
     else
         # Run command with pixi
-        # --frozen, not --locked: an editable path dependency (ext-custom, while in development)
-        # makes pixi report the lock as stale forever.
-        pixi run --manifest-path $manifest_path --frozen -e default "$@"
+        pixi run --manifest-path $manifest_path --locked -e default "$@"
     fi
 }
 
@@ -148,21 +146,6 @@ run_single_test_case() {
 
     # Export ECOSCOPE_WORKFLOWS_RESULTS for workflow to use
     export ECOSCOPE_WORKFLOWS_RESULTS="file://${results_dir}"
-
-    # Mock IO: serve the observations recorded in dev/mock-io instead of the
-    # platform's built-in example (which lacks the subjectsource columns). The subjects, sources
-    # and assignments come from ext-custom's own example-return files.
-    mock_obs="${repo_root}/dev/mock-io/get-subjectgroup-observations.example-return.parquet"
-    if [ "$use_mock_io" = "true" ]; then
-        if [ ! -f "$mock_obs" ]; then
-            # Without it the platform's own example is used, which lacks the subjectsource columns
-            # this workflow reads, and the run fails at subject_reloc with a KeyError.
-            echo "✗ $test_case — mock data missing: $mock_obs (record it with dev/record_mock_observations.py)"
-            return 1
-        fi
-        command -v cygpath > /dev/null 2>&1 && mock_obs=$(cygpath -m "$mock_obs")
-        export WT_TASK_MOCK_IO__ECOSCOPE_PLATFORM_TASKS_IO_GET_SUBJECTGROUP_OBSERVATIONS="$mock_obs"
-    fi
 
     # Extract params for this test case
     params_file="${results_dir}/params.yaml"

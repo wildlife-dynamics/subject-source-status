@@ -16,7 +16,7 @@ are reporting, which have gone quiet and how long each has been deployed.
 - Draws a deployment timeline. Each subject has a lane, with a bar for each source it has worn,
   coloured by the current source's reporting status.
 
-For how it works step by step, see the [technical guide](docs/technical-guide.html).
+Documentation: [https://wildlife-dynamics.github.io/subject-source-status/](https://wildlife-dynamics.github.io/subject-source-status/). For how it works step by step, see the [technical guide](https://wildlife-dynamics.github.io/subject-source-status/technical-guide.html).
 
 ## Prerequisites
 
@@ -113,7 +113,8 @@ none of these fields, or have no fix in the time range, have no voltage or batte
 
 ## Documentation
 
-- [Technical guide](docs/technical-guide.html): steps, tasks, status and reading rules, outputs,
+- [Overview](https://wildlife-dynamics.github.io/subject-source-status/): the documentation site.
+- [Technical guide](https://wildlife-dynamics.github.io/subject-source-status/technical-guide.html): steps, tasks, status and reading rules, outputs,
   and how to recompile and test.
 
 The pictures in this README and the guide use synthetic data.

@@ -11,6 +11,7 @@ metadata:
       role: owner
   license: BSD-3-Clause
   readme: README.md
+  thumbnail: resources/thumbnail.png
   keywords: [sources, devices, collars, voltage, battery, telemetry, deployment, earthranger, dashboard]
 
 requirements:
